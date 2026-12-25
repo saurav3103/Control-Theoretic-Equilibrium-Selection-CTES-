@@ -1,134 +1,59 @@
-# CTES-framework
+# Control-Theoretic Equilibrium Selection (CTES)
 
-**Control-Theoretic Equilibrium Selection (CTES)** — a framework that repurposes LQR optimal control theory as a global optimization proxy. Given a multimodal nonlinear function with multiple local minima, CTES uses the solution to the Algebraic Riccati Equation (ARE) at each equilibrium to rank candidate solutions and identify the global minimum.
+An exploratory MATLAB project that ranks the local minima of a nonlinear function using solutions of the continuous algebraic Riccati equation (CARE).
 
-> This work connects LQR energy (−trace(P)) to basin depth in nonlinear landscapes, achieving perfect Spearman rank correlation on both negative-valued (Gaussian wells) and non-negative (Rastrigin) function classes via a unified depth-normalized encoding.
+## Method
 
----
-
-## Core Idea
-
-At each local minimum x\*, linearize the optimization landscape and pose an LQR problem:
+At each local minimum x\*, with Hessian H:
 
 ```
-A = −H(x*)        (gradient flow dynamics)
-B = I             (full actuation)
-Q = depth(x*) · H (depth-encoded state cost)
-R = I             (unit control cost)
+A = −H,  B = I,  R = I
+Q = depth(x*) · H
+depth(x*) = (f_max − f(x*)) / (f_max − f_min + ε)
 ```
 
-Solve the continuous Algebraic Riccati Equation for P, then use **−trace(P)** as an energy proxy. The global minimum receives the lowest energy.
+Solve the CARE for P and rank the minima by −trace(P), lowest first. This formula is used in v8; earlier scripts use other encodings of f(x\*) in Q.
 
-**Unified depth encoding (v8):**
-```
-depth(x*) = (f_max − f(x*)) / (f_max − f_min + ε)  ∈ [0, 1]
-```
-This is sign-agnostic — works for f < 0 (Gaussian wells) and f ≥ 0 (Rastrigin) without modification.
+## Main limitation
 
----
-
-## Repository Structure
+**depth is computed from f(x\*), so the ranking is not independent of the quantity it is compared against.** In the scalar case:
 
 ```
-ctes-framework/
-│
-├── lqr_optim_v4_gaussian.m      # 1D: Flipped proxy (−P), 5-well Gaussian, rho = +1
-├── lqr_optim_v5_2d.m            # 2D extension: proxy = −trace(P), 5-well landscape
-├── lqr_optim_v7_rastrigin.m     # Rastrigin stress test: inverted Q encoding (Fix 3)
-├── lqr_optim_v8_unified.m       # Unified formula: both Gaussian + Rastrigin, rho > 0.99
-└── ctes_3link_robot.m           # Application: 3-link robot IK equilibrium selection
+P = √(H² + depth·H) − H
 ```
 
----
+P increases with depth, and P ≈ depth/2 when H ≫ depth. The rank correlations on the test functions therefore do not show an advantage over picking the lowest f(x\*). P also increases with H, so a sharp, shallower minimum can outrank a broad, deeper one.
 
-## Results
+CTES also does not find minima. They must first be located by another method, such as a grid search.
 
-### v4 — 1D Gaussian Wells (Proxy = −P, Q = |f(x\*)| × H)
+## Scripts
 
-5-well test function where the global minimum is **not** the stiffest well. −P correctly identifies the deepest well with perfect Spearman ρ = 1.000.
+| Script | Experiment |
+|---|---|
+| `lqr_optim_v4_gaussian.m.m` | 1D, 5 Gaussian wells |
+| `lqr_optim_v5_2d.m` | 2D, 5 Gaussian wells |
+| `lqr_optim_v7_rastrigin.m` | 1D Rastrigin |
+| `lqr_optim_v8_unified.m` | Normalised depth on Gaussian wells and Rastrigin |
+| `ctes_3link_robot.m` | Choosing among inverse kinematics solutions of a 3-link planar arm |
+| `ctes_inverted_pendulum.m` | Inverted pendulum experiment |
 
-![v4 results](Results/v4_gaussian.png)
+## Robot example: caveats
 
----
-
-### v5 — 2D Extension (Proxy = −trace(P))
-
-Extends the framework to 2D scalar functions f(x₁, x₂) with a 2×2 Hessian. −trace(P) maintains perfect rank correlation in the higher-dimensional landscape.
-
-![v5 results](Results/v5_2d.png)
-
----
-
-### v7 — Rastrigin Stress Test (Q = 1/(|f − f_ref| + ε) · H)
-
-11-well Rastrigin function on [−5, 5] where f ≥ 0 everywhere. Uses an inverted encoding so the global minimum (f ≈ 0) receives the largest Q. Achieves ρ = 1.000.
-
-![v7 results](Results/v7_rastrigin.png)
-
----
-
-### v8 — Unified Formula (depth = (f_max − f) / (f_max − f_min + ε))
-
-Single sign-agnostic encoding tested on both Gaussian and Rastrigin simultaneously. Both achieve ρ = 1.0000 — the unified formula works across function classes.
-
-![v8 results](Results/v8_unified.png)
-
----
-
-### CTES Robot Application — 3-Link Planar Arm IK Selection
-
-Multiple IK solutions exist for target (x, y) = (1.5, 0.5). CTES selects the energetically optimal configuration (green) from ~60 candidates. The arm converges to the selected equilibrium under PD control in simulation.
-
-**Workspace — all IK solutions (green = CTES-selected):**
+- The candidates solve the inverse kinematics but are not necessarily stationary points of the cost f.
+- `max(depth*H, 1e-8*eye(3))` acts element-wise and can alter off-diagonal terms of Q.
+- The simulation uses an identity mass matrix, so it is not a full arm dynamics model.
+- The selected pose has not been shown to be energetically optimal.
 
 ![Robot workspace](Results/robot_workspace.png)
 
-**CTES energy bar chart — green bar is selected solution:**
+## Possible next step
 
-![CTES selection](Results/robot_ctes_selection.png)
-
-**PD controller simulation at t = 10s:**
-
-![Robot simulation](Results/robot_simulation.png)
-
----
-
-## Summary Table
-
-| Script | Function Class | Wells | Spearman ρ | Global Correct |
-|--------|---------------|-------|------------|----------------|
-| v4 | 5-well Gaussian (1D) | 5 | 1.0000 | ✓ |
-| v5 | 5-well Gaussian (2D) | 5 | 1.0000 | ✓ |
-| v7 | Rastrigin (Fix 3) | 11 | 1.0000 | ✓ |
-| v8 | Gaussian + Rastrigin (unified) | 5 + 11 | 1.0000 | ✓ |
-| CTES Robot | 3-link IK selection | ~60 | — | ✓ |
-
----
+Rank equilibria by properties that f alone does not describe, such as holding torque, disturbance rejection or region of attraction, and compare against existing methods.
 
 ## Requirements
 
-- MATLAB R2019b or later
-- Control System Toolbox (for `care`)
-- No additional toolboxes required for v4/v5/v7/v8
-
----
-
-## Background & Motivation
-
-Standard global optimization methods (basin-hopping, simulated annealing, genetic algorithms) use stochastic search without exploiting local geometric structure. CTES takes a different approach: instead of escaping local minima randomly, it **ranks** them using a control-theoretic energy measure derived from the local curvature and depth of each basin.
-
-The key insight is that the LQR cost-to-go P encodes both curvature (via H in Q) and depth (via the depth scalar), so −trace(P) serves as a proxy for "how globally important is this equilibrium?"
-
-This connects to ideas in:
-- Lyapunov stability theory (P as a Lyapunov matrix)
-- LQR as an energy minimization problem
-- Basin geometry in dynamical systems
-
-
----
+MATLAB R2019b or later and the Control System Toolbox (`care`).
 
 ## Author
 
-**Saurav Avachat**  
-B.Tech Electronics & Communication Engineering, VNIT Nagpur  
-Incoming MSc Systems & Control, TU Delft (DCSC), 2026
+Saurav Avachat, MSc Systems & Control, TU Delft
