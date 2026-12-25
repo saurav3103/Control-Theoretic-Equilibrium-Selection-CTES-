@@ -1,6 +1,6 @@
 # CTES-framework
 
-**Control-Theoretic Equilibrium Selection (CTES)** — a novel framework that repurposes LQR optimal control theory as a global optimization proxy. Given a multimodal nonlinear function with multiple local minima, CTES uses the solution to the Algebraic Riccati Equation (ARE) at each equilibrium to rank candidate solutions and identify the global minimum.
+**Control-Theoretic Equilibrium Selection (CTES)** — a framework that repurposes LQR optimal control theory as a global optimization proxy. Given a multimodal nonlinear function with multiple local minima, CTES uses the solution to the Algebraic Riccati Equation (ARE) at each equilibrium to rank candidate solutions and identify the global minimum.
 
 > This work connects LQR energy (−trace(P)) to basin depth in nonlinear landscapes, achieving perfect Spearman rank correlation on both negative-valued (Gaussian wells) and non-negative (Rastrigin) function classes via a unified depth-normalized encoding.
 
